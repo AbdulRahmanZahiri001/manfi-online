@@ -103,3 +103,56 @@ select { font: inherit; padding: 8px 10px; border-radius: 8px; background: #0e12
 .card.mini .big { font-size: 14px; padding-top: 12px; }
 .ring-0 { outline: 3px solid var(--teamA); } .ring-1 { outline: 3px solid var(--teamB); }
 .ring-2 { outline: 3px solid #6ee7a0; } .ring-3 { outline: 3px solid #c9a0ff; }
+
+@media (max-width: 600px) {
+  input, select, button.small, .seat-empty button { font-size: 16px; }
+  button { min-height: 44px; }
+  .row input { min-width: 0; }
+  .join-card { padding: 22px; }
+  .topbar { padding: 8px 12px; }
+  .scoreboard { flex-wrap: wrap; gap: 4px; min-width: 0; }
+  .scoreboard .team { overflow-wrap: anywhere; }
+  .table-area { min-height: 0; }
+  .seat { min-width: 0; }
+  .table {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: auto auto minmax(140px, auto) auto;
+    padding: 8px;
+    gap: 6px;
+  }
+  .pos1 { grid-column: 1; grid-row: 2; }
+  .pos3 { grid-column: 3; grid-row: 2; }
+  .pos0 { grid-row: 4; }
+  .center {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: repeat(3, auto);
+    min-height: 0;
+  }
+  .center .msg { max-width: 100%; padding: 8px; overflow-wrap: anywhere; }
+  .draw-wrap { width: 100%; }
+  .draw-grid {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(13, minmax(0, 1fr));
+    gap: 3px;
+  }
+  .draw-grid > .card-back, .draw-grid > .card { width: 100%; height: 36px; }
+  .draw-grid .mini .tl { left: 2px; }
+  .player-tag { max-width: 100%; padding: 4px 6px; white-space: normal; overflow-wrap: anywhere; }
+  .action-bar { text-align: center; }
+  .action-bar select { max-width: 100%; }
+  .hand {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 48px));
+    justify-content: center;
+    gap: 4px;
+    min-height: 0;
+    padding: 8px 8px 12px;
+  }
+  .hand .card { width: 100%; margin-left: 0; }
+  .hand .card.legal { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .hand .card.legal:hover, .card-back.pick:hover { transform: none; }
+  .sidebar { height: 360px; }
+}
