@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Manfi Online</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Join screen -->
+  <section id="joinScreen" class="screen">
+    <div class="join-card">
+      <h1>♠ Manfi Online</h1>
+      <p class="sub">4 players · teams or solo · spades take the hand · voice and text chat</p>
+      <label>Your name
+        <input id="nameInput" maxlength="20" placeholder="e.g. Rahman" autocomplete="off" />
+      </label>
+      <button id="createBtn" class="primary">Create new room</button>
+      <div class="or">or join a friend</div>
+      <div class="row">
+        <input id="codeInput" maxlength="8" placeholder="Room code" autocomplete="off" />
+        <button id="joinBtn">Join</button>
+      </div>
+      <p id="joinError" class="error"></p>
+    </div>
+  </section>
+
+  <!-- Game screen -->
+  <section id="gameScreen" class="screen hidden">
+    <main class="table-area">
+      <header class="topbar">
+        <div>Room <strong id="roomCode"></strong> <button id="copyBtn" class="small">Copy invite</button></div>
+        <div id="scoreboard" class="scoreboard"></div>
+      </header>
+
+      <div class="table">
+        <div class="seat pos2" id="pos2"></div>
+        <div class="seat pos1" id="pos1"></div>
+        <div class="seat pos3" id="pos3"></div>
+        <div class="center" id="center"></div>
+        <div class="seat pos0" id="pos0"></div>
+      </div>
+
+      <div id="actionBar" class="action-bar"></div>
+      <div id="hand" class="hand"></div>
+    </main>
+
+    <aside class="sidebar">
+      <div class="voice-box">
+        <h3>Voice</h3>
+        <div class="row">
+          <button id="voiceBtn" class="primary">🎤 Join voice</button>
+          <button id="muteBtn" class="hidden">Mute</button>
+        </div>
+        <div id="voiceList" class="voice-list"></div>
+        <div id="audioContainer"></div>
+      </div>
+      <div class="chat-box">
+        <h3>Chat</h3>
+        <div id="messages" class="messages"></div>
+        <form id="chatForm" class="row">
+          <input id="chatInput" maxlength="300" placeholder="Type a message…" autocomplete="off" />
+          <button type="submit">Send</button>
+        </form>
+      </div>
+    </aside>
+  </section>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="client.js"></script>
+</body>
+</html>
