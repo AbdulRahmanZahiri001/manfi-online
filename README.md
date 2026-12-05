@@ -50,7 +50,8 @@ Checks the trick rules, scoring, blind 7, the dealer rule, zoor bighi and the 50
 
 Voice chat needs **HTTPS** (browsers only allow the microphone on https or localhost). Easy free options:
 
-- **Render.com / Railway.app**: push this folder to GitHub, create a "Web Service", build `npm install`, start `npm start`. You get an https link.
+- **Render.com (easiest):** this repo has a `render.yaml`. In Render click **New → Blueprint**, pick this repo, then **Apply**. You get an https link like `https://manfi-online.onrender.com`. (Free plan sleeps after ~15 min idle; the first visit then takes ~30-50 s.)
+- **Railway.app:** create a service from this repo, build `npm install`, start `npm start`.
 - **Quick test from your laptop:** `npx localtunnel --port 3000` or ngrok gives you a temporary https link.
 
 ### Voice note
