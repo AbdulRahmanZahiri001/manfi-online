@@ -66,6 +66,19 @@ function cardEl(card, extra = '') {
   return el;
 }
 
+function trickResult({ cards, winner }) {
+  const winningCard = cards.find(play => play.seat === winner).card;
+  const card = winningCard.slice(0, -1) + SUIT_SYMBOL[winningCard.slice(-1)];
+  const name = state.players[winner].name;
+  return winner === mySeat ? `You won with ${card}` : `${name} won with ${card}`;
+}
+
+function showCapturedCards(seat, player, cards) {
+  $('capturedTitle').textContent = seat === mySeat ? 'Your captured cards' : `${player.name}’s captured cards`;
+  $('capturedCards').replaceChildren(...cards.map(card => cardEl(card, 'mini')));
+  $('capturedDialog').showModal();
+}
+
 function saidText(g, seat) {
   if (g.blind[sideOf(seat)]) return '<b>BLIND 7</b>';
   const b = g.bids[seat];
@@ -88,10 +101,11 @@ function render() {
     const box = $(`pos${posOf(seat)}`);
     const p = state.players[seat];
     box.innerHTML = '';
-    if (!p) {
+    const canPickSeat = !g || g.phase === 'gameOver';
+    if (!p || (canPickSeat && (p.bot || !p.connected))) {
       box.className = `seat pos${posOf(seat)} seat-empty`;
       box.innerHTML = `<div class="player-tag">Empty seat${currentMode() === 'teams' ? ` · Team ${TEAM(seat)}` : ''}</div>`;
-      if (!g) {
+      if (canPickSeat) {
         const b = document.createElement('button');
         b.textContent = 'Sit here';
         b.onclick = () => socket.emit('changeSeat', seat);
@@ -110,13 +124,24 @@ function render() {
       <div class="player-info">${currentMode() === 'teams' ? `Team ${TEAM(seat)}` : 'Playing alone'}${p.connected ? '' : ' · disconnected'}</div>
       ${g && g.phase !== 'draw' ? `<div class="player-info">Said: ${saidText(g, seat)} · Hands: ${g.tricksWon[seat]}</div>` : ''}
       ${g && seat !== mySeat ? `<div class="mini-cards">🂠 ${g.handCounts[seat]} cards</div>` : ''}`;
+    const captured = g?.capturedCards?.[seat];
+    if (captured?.length) {
+      const pile = document.createElement('button');
+      pile.type = 'button';
+      pile.className = 'captured-pile';
+      pile.setAttribute('aria-label', `See ${p.name}’s ${captured.length} captured cards`);
+      pile.innerHTML = '<span class="captured-icon" aria-hidden="true"></span>';
+      pile.append(`${captured.length}`);
+      pile.onclick = () => showCapturedCards(seat, p, captured);
+      box.appendChild(pile);
+    }
   }
 
   // Center of table
   const center = $('center');
   center.innerHTML = '';
   if (!g) {
-    const filled = state.players.filter(Boolean).length;
+    const filled = state.players.filter(p => p?.connected && !p.bot).length;
     center.innerHTML = `<div class="msg">${filled}/4 players in the room.<br>
       Share the room code <b>${state.code}</b> with your friends.<br>
       ${currentMode() === 'teams' ? 'Team A sits top and bottom, Team B left and right.' : 'Everyone plays alone.'}</div>`;
@@ -167,24 +192,34 @@ function render() {
   const bar = $('actionBar');
   bar.innerHTML = '';
   if (!g || g.phase === 'gameOver') {
-    const full = state.players.every(Boolean);
+    const humans = state.players.flatMap((p, seat) => p?.connected && !p.bot ? [seat] : []);
+    const botCount = 4 - humans.length;
+    const needsPartners = state.mode === 'teams' && humans.length === 2 && humans[1] - humans[0] !== 2;
+    const controls = document.createElement('div');
+    controls.className = 'lobby-controls';
     const modeSel = document.createElement('select');
     modeSel.id = 'modeSelect';
     modeSel.innerHTML = `<option value="teams">Teams (2 vs 2)</option><option value="individual">Individual (everyone alone)</option>`;
     modeSel.value = state.mode;
     modeSel.onchange = () => socket.emit('setMode', modeSel.value);
-    bar.appendChild(modeSel);
+    controls.appendChild(modeSel);
     const b = document.createElement('button');
     b.className = 'primary';
-    b.textContent = g ? 'Play again' : full ? 'Start game' : 'Waiting for 4 players…';
-    b.disabled = !full;
+    b.textContent = (g ? 'Play again' : 'Start game') + (botCount ? ` with ${botCount} Pro ${botCount === 1 ? 'bot' : 'bots'}` : '');
+    b.disabled = needsPartners;
     b.onclick = () => socket.emit('startGame');
-    bar.appendChild(b);
+    controls.appendChild(b);
+    if (needsPartners) {
+      const hint = document.createElement('div');
+      hint.textContent = 'Choose seats on the same team to play against two bots.';
+      controls.appendChild(hint);
+    }
+    center.querySelector('.msg').appendChild(controls);
   } else if (g.phase === 'draw') {
     bar.textContent = 'Zoor bighi: click a face-down card to open it.';
   } else if (g.phase === 'blind') {
     if (g.turn === mySeat) {
-      bar.innerHTML = `<span>Before the cards are dealt: say <b>blind 7</b>? Get 7 hands = +14, miss = -14.</span>`;
+      bar.innerHTML = `<span>Before the cards are dealt: say <b>blind 7</b>? Get at least 7 hands = +14, miss = −7.</span>`;
       const yes = document.createElement('button');
       yes.className = 'primary'; yes.textContent = 'Say 7!';
       yes.onclick = () => socket.emit('blind', true);
@@ -217,7 +252,7 @@ function render() {
       bar.textContent = `Waiting for ${state.players[g.turn]?.name} to say how many hands…`;
     }
   } else if (g.phase === 'playing') {
-    if (g.trickWinnerSeat !== null) bar.textContent = `${state.players[g.trickWinnerSeat].name} takes the hand!`;
+    if (g.trickWinnerSeat !== null) bar.textContent = trickResult({ cards: g.trick, winner: g.trickWinnerSeat });
     else if (g.turn === mySeat) bar.innerHTML = '<b>Your turn: play a card</b>';
     else bar.textContent = `Waiting for ${state.players[g.turn]?.name}…`;
   } else if (g.phase === 'roundEnd') {
@@ -226,6 +261,13 @@ function render() {
     b.textContent = 'Next round';
     b.onclick = () => socket.emit('nextRound');
     bar.appendChild(b);
+  }
+
+  if (g?.lastTrick && g.trickWinnerSeat === null) {
+    const result = document.createElement('div');
+    result.className = 'last-trick';
+    result.textContent = `Last hand: ${trickResult(g.lastTrick)}`;
+    bar.appendChild(result);
   }
 
   // My hand

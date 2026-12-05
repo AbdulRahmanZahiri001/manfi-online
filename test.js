@@ -9,13 +9,13 @@ const { server } = require('./server');
 
 // ---- Rule checks ----
 const t = (cards) => cards.map((card, seat) => ({ seat, card }));
-assert.strictEqual(trickWinner(t(['5H', 'KH', 'AH', 'QH'])), 1, 'King is highest');
-assert.strictEqual(trickWinner(t(['AH', '2H', '3D', '4C'])), 1, 'Ace is lowest');
+assert.strictEqual(trickWinner(t(['5H', 'KH', 'AH', 'QH'])), 2, 'Ace is highest');
+assert.strictEqual(trickWinner(t(['3H', '2H', 'AD', 'AC'])), 0, '2 is lowest, off-suit Aces cannot win');
 assert.strictEqual(trickWinner(t(['KH', '2S', 'QH', 'JH'])), 1, 'Any spade beats other suits');
 assert.strictEqual(trickWinner(t(['KH', '2S', '5S', 'JH'])), 2, 'Higher spade wins');
 assert.strictEqual(trickWinner(t(['3D', 'KC', 'KH', '4D'])), 3, 'Off-suit non-spade cannot win');
-assert.strictEqual(trickWinner(t(['KH', 'QH', 'JH', '2S'])), 3, 'Small spade beats King of hearts');
-assert.strictEqual(trickWinner(t(['QH', 'JH', 'KH', '10H'])), 2, 'King (pacha) > Queen > Jack');
+assert.strictEqual(trickWinner(t(['AH', 'QH', 'JH', '2S'])), 3, 'Small spade beats Ace of hearts');
+assert.strictEqual(trickWinner(t(['QH', 'AH', 'KH', '10H'])), 1, 'Ace > King (pacha) > Queen');
 const g = new ManfiGame();
 g.dealer = 0; g.newRound(); g.deal();
 assert.strictEqual(g.hands.flat().length, 52);
@@ -38,7 +38,7 @@ x = finish('individual', [48, 30, 40, 10], [5, 0, 1, 7]);  // P0 53, others belo
 assert.strictEqual(x.phase, 'gameOver'); assert.strictEqual(x.winnerTeam, 0);
 assert.strictEqual(new ManfiGame('individual').scores.length, 4);
 
-// Missed call -> minus what you said; blind 7 -> +14 / -14
+// Missed call -> minus what you said; blind 7 -> +14 / -7
 function round(mode, { bids, blind, tricks, scores, dealer = 0 }) {
   const y = new ManfiGame(mode);
   y.dealer = dealer; y.bids = bids; y.blind = blind || new Array(y.numSides).fill(false);
@@ -50,7 +50,7 @@ assert.deepStrictEqual(y.roundResult.delta, [-7, 8]);
 y = round('teams', { bids: [null, 3, null, 1], blind: [true, false], tricks: [4, 2, 4, 3] }); // A blind 7, got 8
 assert.deepStrictEqual(y.roundResult.delta, [14, 5]);
 y = round('teams', { bids: [null, 3, null, 4], blind: [true, false], tricks: [3, 4, 3, 3] }); // A blind 7, got 6
-assert.deepStrictEqual(y.roundResult.delta, [-14, 7]);
+assert.deepStrictEqual(y.roundResult.delta, [-7, 7]);
 y = round('individual', { bids: [3, 0, 5, 2], tricks: [4, 1, 4, 4] });     // P2 said 5 got 4
 assert.deepStrictEqual(y.roundResult.delta, [4, 1, -5, 4]);
 // Dealer: side with fewest points deals. Team B lowest, dealer was seat 0 -> seat 1 deals.

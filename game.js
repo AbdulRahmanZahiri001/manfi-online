@@ -10,11 +10,11 @@
 // - You must follow the suit that was led if you can.
 // - Spades are the "hand taker" (trump): any spade beats any card of another suit.
 // - Hearts, diamonds and clubs are equal to each other.
-// - King (pacha) is the best card, then Queen, Jack, 10 ... 2, Ace lowest.
+// - Ace is the best card, then King (pacha), Queen, Jack, 10 ... 2 (lowest).
 // - Zoor bighi (start of game): one person from each side opens a face-down card.
 //   Highest card (same order as play) deals first. Same rank = open again.
 // - Blind 7: before the cards are dealt, a side can say 7 without seeing its cards.
-//   Get 7 or more -> +14. Miss -> -14.
+//   Get 7 or more -> +14. Miss -> -7.
 // - Scoring: say your hands and make it -> + the hands you took.
 //            miss it -> minus the number you said (manfi).
 // - Dealer: the side with the fewest points overall deals the next round.
@@ -26,14 +26,14 @@
 
 const SUITS = ['S', 'H', 'D', 'C'];
 // Highest first.
-const RANK_ORDER = ['K', 'Q', 'J', '10', '9', '8', '7', '6', '5', '4', '3', '2', 'A'];
+const RANK_ORDER = ['A', 'K', 'Q', 'J', '10', '9', '8', '7', '6', '5', '4', '3', '2'];
 const TRUMP = 'S';
 const TARGET_SCORE = 52;   // first target
 const TARGET_STEP = 50;    // 52 -> 102 -> 152 ...
 const CLOSE_MARGIN = 2;    // "in the 50s" = within 2 of the target (50 for 52, 100 for 102)
 const BLIND_CALL = 7;      // "say 7" before the cards are dealt
 const BLIND_WIN = 14;      // get 7 or more after a blind 7 -> +14
-const BLIND_LOSS = -14;    // miss a blind 7 -> -14  (change to -7 if your rule is different)
+const BLIND_LOSS = -7;     // miss a blind 7
 
 const rankValue = (r) => RANK_ORDER.length - RANK_ORDER.indexOf(r); // bigger = stronger
 const suitOf = (card) => card.slice(-1);
@@ -83,6 +83,7 @@ class ManfiGame {
     this.bids = [null, null, null, null];
     this.blind = new Array(this.numSides).fill(false);
     this.tricksWon = [0, 0, 0, 0];
+    this.capturedCards = [[], [], [], []];
     this.trick = [];
     this.lastTrick = null;
     this.trickWinnerSeat = null;
@@ -144,6 +145,7 @@ class ManfiGame {
     this.bids = [null, null, null, null];
     this.blind = new Array(this.numSides).fill(false);
     this.tricksWon = [0, 0, 0, 0];
+    this.capturedCards = [[], [], [], []];
     this.trick = [];
     this.lastTrick = null;
     this.trickWinnerSeat = null;
@@ -231,6 +233,7 @@ class ManfiGame {
     if (this.trickWinnerSeat === null) return;
     const w = this.trickWinnerSeat;
     this.tricksWon[w]++;
+    this.capturedCards[w].push(...this.trick.map(({ card }) => card));
     this.lastTrick = { cards: this.trick, winner: w };
     this.trick = [];
     this.trickWinnerSeat = null;
@@ -310,6 +313,7 @@ class ManfiGame {
       blind: this.blind,
       sideCalls: this.sideCalls(),
       tricksWon: this.tricksWon,
+      capturedCards: this.capturedCards,
       trick: this.trick,
       trickWinnerSeat: this.trickWinnerSeat,
       lastTrick: this.lastTrick,

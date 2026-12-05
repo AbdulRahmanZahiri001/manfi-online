@@ -12,14 +12,14 @@ Most rules are like Hokm, but in Manfi **spades are always the strongest suit**.
   - **Teams (2 vs 2):** partners sit opposite. **Team A** = seats 1 and 3, **Team B** = seats 2 and 4.
   - **Individual:** everyone plays alone.
 - **Zoor bighi (start of the game):** all 52 cards are face down. One person from each team (or each player) opens one card. The highest card deals first. Same rank = open again.
-- **Blind 7:** before the cards are dealt, each player in turn can say **7** without seeing their cards (for their team). Get 7 or more hands = **+14**, miss = **−14**.
+- **Blind 7:** before the cards are dealt, each player in turn can say **7** without seeing their cards (for their team). Get 7 or more hands = **+14**, miss = **−7**.
 - Each player gets 13 cards. Cards are shuffled every round.
 - **Saying your hands:** after the deal, each player looks at their cards and types how many hands they think they can get (0 or "Nothing" is allowed). Partners' numbers are added for the team.
 - **Playing:** you must follow the suit that was led if you can.
 - **Spades are the hand taker** (trump): any spade beats any heart, diamond or club.
   Hearts, diamonds and clubs are equal.
-- If you cannot follow the suit, any spade takes the hand, even a 2 of spades against a King of hearts.
-- **King (pacha) is the highest card**, then Q, J, 10 ... 2, and Ace is the lowest.
+- If you cannot follow the suit, any spade takes the hand, even a 2 of spades against an Ace of hearts.
+- **Ace is the highest card**, then K (pacha), Q, J, 10 ... 2 (lowest).
 - **Scoring:** get at least what you said → **+ the hands you took**. Miss it → **minus the number you said** (manfi).
 - **Dealer:** the team or player with the fewest points overall deals the next round. If the same team deals again, the partner deals.
 - First side (team or player) to **52** wins.

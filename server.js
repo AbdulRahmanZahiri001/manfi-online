@@ -3,7 +3,8 @@ const path = require('path');
 const http = require('http');
 const express = require('express');
 const { Server } = require('socket.io');
-const { ManfiGame } = require('./game');
+const { ManfiGame, BLIND_WIN, BLIND_LOSS } = require('./game');
+const { chooseBotBid, chooseBotCard } = require('./bot');
 
 const PORT = process.env.PORT || 3000;
 const TRICK_SHOW_MS = Number(process.env.TRICK_SHOW_MS || 1500);
@@ -34,10 +35,10 @@ function seatOfSocket(room, socketId) {
 }
 
 function broadcastState(room) {
-  const players = room.seats.map((p) => (p ? { name: p.name, connected: p.connected } : null));
+  const players = room.seats.map((p) => (p ? { name: p.name, connected: p.connected, bot: !!p.bot } : null));
   for (let seat = 0; seat < 4; seat++) {
     const p = room.seats[seat];
-    if (!p || !p.connected) continue;
+    if (!p || !p.connected || p.bot) continue;
     io.to(p.socketId).emit('state', {
       code: room.code,
       mode: room.mode,
@@ -47,6 +48,69 @@ function broadcastState(room) {
       voice: [...room.voice].map((id) => seatOfSocket(room, id)).filter((s) => s >= 0),
     });
   }
+  scheduleBot(room);
+}
+
+function playCard(r, seat, card) {
+  const { trickComplete } = r.game.play(seat, card);
+  r.played.add(card);
+  broadcastState(r);
+  if (trickComplete) {
+    setTimeout(() => { try {
+      r.game.collectTrick();
+      if (r.game.phase === 'roundEnd' || r.game.phase === 'gameOver') {
+        const g = r.game;
+        const { teamBids, teamTricks, extended, target } = g.roundResult;
+        const { delta, blind } = g.roundResult;
+        const parts = teamTricks.map((t, i) =>
+          `${sideName(r, i)} took ${t} (said ${blind[i] ? 'blind 7' : teamBids[i]}) ${delta[i] >= 0 ? '+' : ''}${delta[i]}, total ${g.scores[i]}`);
+        systemMessage(r, `Round ${g.roundNumber}: ${parts.join(' · ')}`);
+        if (g.phase === 'roundEnd') systemMessage(r, `${r.seats[g.dealer].name} deals next (fewest points).`);
+        if (extended) systemMessage(r, `More than one side is in the ${target - 52}s! The game continues to ${target}.`);
+        if (g.phase === 'gameOver') systemMessage(r, `${sideName(r, g.winnerTeam)} wins the game!`);
+      }
+      broadcastState(r);
+    } catch (e) { console.error('collect trick failed', e); } }, TRICK_SHOW_MS);
+  }
+}
+
+function botSeat(room) {
+  const g = room.game;
+  if (g?.phase === 'draw') {
+    return room.seats.findIndex((p, seat) => p?.bot && !g.draws[g.sideOf(seat)]);
+  }
+  if (!['blind', 'bidding', 'playing'].includes(g?.phase)) return -1;
+  return room.seats[g?.turn]?.bot ? g.turn : -1;
+}
+
+function scheduleBot(room) {
+  if (room.botTimer || botSeat(room) < 0) return;
+  room.botTimer = setTimeout(() => {
+    room.botTimer = null;
+    if (!room.seats.some((p) => p?.connected && !p.bot)) return;
+    const seat = botSeat(room);
+    if (seat < 0) return;
+    const g = room.game;
+    if (g.phase === 'playing') {
+      playCard(room, seat, chooseBotCard(g.viewFor(seat), seat, room.played));
+      return;
+    }
+    const name = room.seats[seat].name;
+    if (g.phase === 'draw') {
+      const available = Array.from({ length: 52 }, (_, i) => i).filter(i => !g.draws.some(d => d?.index === i));
+      const index = available[Math.floor(Math.random() * available.length)];
+      const result = g.draw(seat, index);
+      const opened = (result?.draws || g.draws).find(d => d?.seat === seat);
+      systemMessage(room, `${name} opened ${opened.card}`);
+    } else if (g.phase === 'blind') {
+      g.blindChoice(seat, false);
+    } else if (g.phase === 'bidding') {
+      const bid = chooseBotBid(g.viewFor(seat));
+      g.bid(seat, bid);
+      systemMessage(room, `${name} says ${bid || 'nothing'}`);
+    }
+    broadcastState(room);
+  }, 450);
 }
 
 function sideName(room, side) {
@@ -73,17 +137,17 @@ io.on('connection', (socket) => {
     // Rejoin: same name, seat currently disconnected
     let seat = r.seats.findIndex((p) => p && !p.connected && p.name.toLowerCase() === name.toLowerCase());
     if (seat === -1) {
-      if (r.seats.some((p) => p && p.connected && p.name.toLowerCase() === name.toLowerCase())) {
+      if (r.seats.some((p) => p && !p.bot && p.connected && p.name.toLowerCase() === name.toLowerCase())) {
         return fail('That name is already used in this room.');
       }
       const running = r.game && r.game.phase !== 'gameOver';
       if (running) return fail('Game already started. Only disconnected players can rejoin (use the same name).');
       seat = r.seats.findIndex((p) => p === null);
       // After a game ends, a new player can take the seat of someone who left.
-      if (seat === -1 && r.game) seat = r.seats.findIndex((p) => p && !p.connected);
+      if (seat === -1 && r.game) seat = r.seats.findIndex((p) => p && (!p.connected || p.bot));
       if (seat === -1) return fail('Room is full (4 players).');
     }
-    const rejoin = !!r.seats[seat];
+    const rejoin = !!r.seats[seat] && !r.seats[seat].bot;
     r.seats[seat] = { socketId: socket.id, name, connected: true };
     room = r;
     socket.join(r.code);
@@ -111,10 +175,11 @@ io.on('connection', (socket) => {
 
   // Before the game starts, players can swap to an empty seat to pick teams.
   socket.on('changeSeat', (target) => {
-    if (!room || room.game) return;
+    if (!room || (room.game && room.game.phase !== 'gameOver')) return;
     const from = seatOfSocket(room, socket.id);
     target = Number(target);
-    if (from < 0 || !(target >= 0 && target < 4) || room.seats[target]) return;
+    if (from < 0 || !Number.isInteger(target) || target < 0 || target > 3) return;
+    if (room.seats[target]?.connected && !room.seats[target].bot) return;
     room.seats[target] = room.seats[from];
     room.seats[from] = null;
     broadcastState(room);
@@ -130,8 +195,15 @@ io.on('connection', (socket) => {
 
   socket.on('startGame', () => {
     if (!room) return;
-    if (room.seats.some((p) => !p || !p.connected)) return fail('Need 4 connected players to start.');
     if (room.game && room.game.phase !== 'gameOver') return fail('Game already running.');
+    const humans = room.seats.flatMap((p, seat) => p?.connected && !p.bot ? [seat] : []);
+    if (room.mode === 'teams' && humans.length === 2 && (humans[0] + 2) % 4 !== humans[1]) {
+      return fail('Sit opposite each other to play as partners against two bots.');
+    }
+    room.seats = room.seats.map((p, seat) => humans.includes(seat) ? p : {
+      name: `Pro Bot ${seat + 1}`, connected: true, bot: true,
+    });
+    room.played = new Set();
     room.game = new ManfiGame(room.mode);
     systemMessage(room, `Game started! Zoor bighi: one person from each ${room.mode === 'teams' ? 'team' : 'player'} opens a face-down card. Highest card deals first.`);
     broadcastState(room);
@@ -160,7 +232,7 @@ io.on('connection', (socket) => {
       const seat = seatOfSocket(room, socket.id);
       if (seat < 0) return;
       room.game.blindChoice(seat, !!yes);
-      systemMessage(room, yes ? `${room.seats[seat].name} says BLIND 7! (get 7 = +14, miss = -14)` : `${room.seats[seat].name}: no blind 7`);
+      systemMessage(room, yes ? `${room.seats[seat].name} says BLIND 7! (get 7 = +${BLIND_WIN}, miss = ${BLIND_LOSS})` : `${room.seats[seat].name}: no blind 7`);
       if (room.game.phase !== 'blind') systemMessage(room, 'Cards dealt. Look at your cards and say how many hands you can get.');
       broadcastState(room);
     } catch (e) { fail(e.message); }
@@ -182,32 +254,14 @@ io.on('connection', (socket) => {
     try {
       const seat = seatOfSocket(room, socket.id);
       if (seat < 0) return;
-      const { trickComplete } = room.game.play(seat, String(card));
-      broadcastState(room);
-      if (trickComplete) {
-        const r = room;
-        setTimeout(() => { try {
-          r.game.collectTrick();
-          if (r.game.phase === 'roundEnd' || r.game.phase === 'gameOver') {
-            const g = r.game;
-            const { teamBids, teamTricks, extended, target } = g.roundResult;
-            const { delta, blind } = g.roundResult;
-            const parts = teamTricks.map((t, i) =>
-              `${sideName(r, i)} took ${t} (said ${blind[i] ? 'blind 7' : teamBids[i]}) ${delta[i] >= 0 ? '+' : ''}${delta[i]}, total ${g.scores[i]}`);
-            systemMessage(r, `Round ${g.roundNumber}: ${parts.join(' · ')}`);
-            if (g.phase === 'roundEnd') systemMessage(r, `${r.seats[g.dealer].name} deals next (fewest points).`);
-            if (extended) systemMessage(r, `More than one side is in the ${target - 52}s! The game continues to ${target}.`);
-            if (g.phase === 'gameOver') systemMessage(r, `${sideName(r, g.winnerTeam)} wins the game!`);
-          }
-          broadcastState(r);
-        } catch (e) { console.error('collect trick failed', e); } }, TRICK_SHOW_MS);
-      }
+      playCard(room, seat, String(card));
     } catch (e) { fail(e.message); }
   });
 
   socket.on('nextRound', () => {
     if (!room || !room.game || room.game.phase !== 'roundEnd') return;
     room.game.newRound();
+    room.played.clear();
     broadcastState(room);
   });
 
@@ -259,12 +313,12 @@ io.on('connection', (socket) => {
       else room.seats[seat] = null;
       systemMessage(room, `${name} left`);
     }
-    if (room.seats.every((p) => !p || !p.connected)) {
+    if (room.seats.every((p) => !p || !p.connected || p.bot)) {
       const code = room.code;
       // Keep an empty room for 10 minutes so people can come back.
       setTimeout(() => {
         const r = rooms.get(code);
-        if (r && r.seats.every((p) => !p || !p.connected)) rooms.delete(code);
+        if (r && r.seats.every((p) => !p || !p.connected || p.bot)) rooms.delete(code);
       }, 10 * 60 * 1000);
     }
     broadcastState(room);
